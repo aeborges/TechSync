@@ -98,3 +98,7 @@ Quem usa SSH com chave protegida por senha precisa do agente SSH ativo: o TechSy
 
 `gerar_exe.bat` cria `dist\TechSync.exe` (usa o PyInstaller). Executáveis não vão para o Git.
 
+## Licença
+
+[Apache 2.0](LICENSE): uso, cópia, modificação e distribuição livres, inclusive comercial, sem garantia.
+A licença não concede direito sobre nomes e marcas.
