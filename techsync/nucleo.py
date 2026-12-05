@@ -200,3 +200,86 @@ def pastas_sem_git(raiz, agrupadoras, ignorar):
             if not achar_repos(item.path, ignorar):
                 soltas.append(f"{grupo}/{item.name}" if grupo else item.name)
     return sorted(soltas)
+
+
+EXECUTAVEIS = (".exe", ".msi", ".msix", ".appx", ".apk", ".aab", ".ipa", ".dmg", ".pkg", ".deb", ".rpm",
+               ".appimage", ".snap", ".flatpak", ".scr")
+EXTENSOES_DE_SEGREDO = (".pem", ".key", ".pfx", ".p12", ".kdbx", ".jks", ".keystore", ".ppk")
+NOMES_DE_SEGREDO = ("id_rsa", "id_ed25519", "id_ecdsa", ".env", ".netrc")
+
+
+def _parece_segredo(caminho):
+    nome = caminho.rsplit("/", 1)[-1].lower()
+    if nome.endswith((".example", ".exemplo", ".sample", ".pub")):
+        return False
+    return (nome in NOMES_DE_SEGREDO or nome.startswith(".env.") or nome.endswith(EXTENSOES_DE_SEGREDO)
+            or "recovery-codes" in nome or (nome.startswith(("credentials", "client_secret")) and nome.endswith(".json")))
+
+
+@dataclass
+class Previa:
+    """O que iria para o GitHub em um envio."""
+    cabeca: str = ""
+    commits: list = field(default_factory=list)  # (hash curto, assunto)
+    arquivos: list = field(default_factory=list)
+    executaveis: list = field(default_factory=list)
+    suspeitos: list = field(default_factory=list)
+    erro: str = ""
+
+
+def previa_de_envio(e):
+    p = Previa()
+    codigo, p.cabeca = git(e.caminho, "rev-parse", "HEAD")
+    codigo_log, log = git(e.caminho, "log", "--format=%h%x09%s", "@{u}..HEAD")
+    # cada commit, e não só a diferença final: o que foi apagado depois também vai para o histórico
+    codigo_arq, por_commit = git(e.caminho, "log", "--format=", "--name-only", "--no-renames",
+                                 "--diff-filter=AMT", "@{u}..HEAD")
+    codigo_dif, finais = git(e.caminho, "diff", "--name-only", "--no-renames", "--diff-filter=AMT", "@{u}", "HEAD")
+    if codigo or codigo_log or codigo_arq or codigo_dif:
+        p.erro = "não foi possível listar o que seria enviado"
+        return p
+    p.commits = [tuple(linha.split("\t", 1)) for linha in log.splitlines()]
+    p.arquivos = sorted({n for n in (por_commit + "\n" + finais).splitlines() if n})
+    p.executaveis = [n for n in p.arquivos if n.lower().endswith(EXECUTAVEIS)]
+    p.suspeitos = [n for n in p.arquivos if _parece_segredo(n)]
+    return p
+
+
+def motivo_para_nao_enviar(e):
+    """Texto vazio significa que o envio é permitido."""
+    if e.erro:
+        return "erro do Git: " + e.erro
+    if not e.remoto:
+        return "sem GitHub"
+    if not e.acompanha.startswith("origin/"):
+        return "ramo atual não acompanha nenhum ramo do GitHub"
+    if e.conflitos:
+        return "há cópia em conflito do Dropbox dentro do .git"
+    if e.travas:
+        return "há trava do Git (outra operação em andamento?)"
+    if e.erro_rede:
+        return "não foi possível consultar o GitHub"
+    if not e.a_frente:
+        return "nada para enviar"
+    if e.atras:
+        return "o histórico divergiu (há commits dos dois lados)"
+    return ""
+
+
+def enviar(e, confirmado="", bloquear_executaveis=True):
+    """Push de commits já feitos. Nunca força. `confirmado` é o commit que a pessoa viu antes de aceitar."""
+    agora = inspecionar(e.caminho, buscar=True)
+    motivo = motivo_para_nao_enviar(agora)
+    if motivo:
+        return False, motivo
+    previa = previa_de_envio(agora)
+    if previa.erro:
+        return False, previa.erro
+    if confirmado and previa.cabeca != confirmado:
+        return False, "o projeto mudou depois da confirmação; confira de novo"
+    if bloquear_executaveis and previa.executaveis:
+        return False, "há executáveis ou instaladores nos commits: " + ", ".join(previa.executaveis[:5])
+    ramo = agora.acompanha.split("/", 1)[1]
+    codigo, saida = git(agora.caminho, "push", "--quiet", "--no-follow-tags", "origin",
+                        f"{previa.cabeca}:refs/heads/{ramo}", tempo=900)
+    return codigo == 0, "" if codigo == 0 else saida[:400]

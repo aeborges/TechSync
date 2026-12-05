@@ -2,12 +2,10 @@
 """Coleta o estado das pastas e do GitHub e monta o relatório em Markdown."""
 import datetime as dt
 import filecmp
-import json
 import os
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
-from . import nucleo
+from . import github, nucleo
 
 
 def coletar(raiz, cfg, buscar=True):
@@ -16,22 +14,6 @@ def coletar(raiz, cfg, buscar=True):
     repos = nucleo.achar_repos(raiz, set(cfg.get("ignorar_pastas", [])))
     with ThreadPoolExecutor(6) as ex:
         return list(ex.map(lambda p: nucleo.inspecionar(p, buscar=buscar), repos))
-
-
-def repos_do_github():
-    """Lista pelo gh; None se o gh não estiver instalado ou autenticado."""
-    try:
-        p = subprocess.run(["gh", "repo", "list", "--limit", "300", "--json", "name,sshUrl,pushedAt"],
-                           capture_output=True, text=True, encoding="utf-8", timeout=120)
-        return json.loads(p.stdout) if p.returncode == 0 else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-
-
-def sem_clone(github, estados, cfg):
-    tem = {nucleo.nome_do_remoto(e.remoto) for e in estados if e.remoto}
-    fora = {n.lower() for n in cfg.get("ignorar_repositorios", [])}
-    return [g for g in github or [] if g["name"].lower() not in tem | fora]
 
 
 def nao_versionados_fora_do_dropbox(e, raiz_local, destinos):
@@ -115,7 +97,7 @@ def secao_mais_novo(dirs, local, dropbox):
     return linhas + [""]
 
 
-def montar(dirs, cfg, local, dropbox, github):
+def montar(dirs, cfg, local, dropbox, consulta):
     ignorar = set(cfg.get("ignorar_pastas", []))
     agrupadoras = cfg.get("pastas_agrupadoras", [])
     agora = dt.datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -126,11 +108,13 @@ def montar(dirs, cfg, local, dropbox, github):
         linhas += secao_mais_novo(dirs, local, dropbox)
 
     linhas += ["## GitHub sem clone na pasta local", ""]
-    if github is None:
-        linhas.append("Não consultado (gh ausente, sem login ou sem rede).")
+    if consulta is None:
+        linhas.append("Não consultado.")
     else:
-        faltam = sem_clone(github, local, cfg)
-        linhas += [f"- {g['name']} (último envio {g['pushedAt'][:10]})" for g in faltam] or ["Nenhum."]
+        if consulta.modo == "publico":
+            linhas.append(f"Somente os repositórios públicos de {consulta.usuario}.")
+        faltam = github.nao_clonados(consulta.repos, local)
+        linhas += [f"- {r.completo} (último envio {r.atualizado})" for r in faltam] or ["Nenhum."]
 
     linhas += ["", "## Arquivos novos locais sem cópia no Dropbox", ""]
     destinos = [dirs.get("dropbox", ""), dirs.get("pendentes", "")]
