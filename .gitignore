@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+# configuração e relatórios são de cada pessoa (podem citar nomes de clientes)
+/config.json
+relatorios/
+# executáveis e instaladores não vão para o Git
+build/
+dist/
+*.exe
+*.msi

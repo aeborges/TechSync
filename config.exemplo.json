@@ -1,0 +1,32 @@
+{
+  "versao": 1,
+  "github": {
+    "usuario": "",
+    "protocolo": "https",
+    "incluir_arquivados": false
+  },
+  "pasta_projetos": "",
+  "pasta_dropbox": "",
+  "pasta_pendentes": "",
+  "destino_clones": "",
+  "pastas_agrupadoras": [],
+  "ignorar_pastas": [
+    "_Backups_Zip",
+    ".venv",
+    "venv",
+    "node_modules",
+    "__pycache__",
+    "build",
+    "dist",
+    ".gradle",
+    "target",
+    ".claude",
+    ".idea",
+    ".vscode",
+    ".pytest_cache"
+  ],
+  "ignorar_repositorios": [],
+  "bloquear_envio_de_executaveis": true,
+  "confiar_em_pastas_de_outro_usuario": false,
+  "tema": "sistema"
+}
