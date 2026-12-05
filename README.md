@@ -102,3 +102,6 @@ Quem usa SSH com chave protegida por senha precisa do agente SSH ativo: o TechSy
 
 [Apache 2.0](LICENSE): uso, cópia, modificação e distribuição livres, inclusive comercial, sem garantia.
 A licença não concede direito sobre nomes e marcas.
+
+**Créditos:** criado por André Eduardo Borges. Quem redistribuir o programa ou um derivado, mesmo para fins comerciais,
+deve manter o crédito do arquivo [NOTICE](NOTICE).

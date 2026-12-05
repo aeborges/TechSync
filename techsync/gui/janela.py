@@ -10,7 +10,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-from .. import __version__, github, servico
+from .. import __autor__, __version__, github, servico
 from . import configuracao, envio, estilo
 
 COR_DA_SITUACAO = {"problema": "erro", "atrasado": "alerta", "a_enviar": "info", "nao_clonado": "info",
@@ -399,7 +399,7 @@ class Janela:
     def sobre(self):
         messagebox.showinfo(
             "Sobre o TechSync",
-            f"TechSync {__version__} — licença Apache 2.0\n\nMantém os projetos do GitHub em dia com este computador.\n\n"
+            f"TechSync {__version__} — licença Apache 2.0\nCriado por {__autor__}\n\nMantém os projetos do GitHub em dia com este computador.\n\n"
             "Baixa somente por avanço rápido, envia somente commits já feitos e nunca força, "
             "faz merge ou apaga arquivos.\nNão pede nem guarda senhas.\n\n"
             f"Configuração: {self.arquivo}", parent=self.raiz)
