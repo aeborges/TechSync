@@ -3,7 +3,7 @@
 
     python sincronizar.py                          # só mostra o que faria (pasta local)
     python sincronizar.py --aplicar                # atualiza a pasta local
-    python sincronizar.py --onde dropbox --aplicar # atualiza o Dropbox (um computador por vez)
+    python sincronizar.py --onde dropbox --aplicar # atualiza o Dropbox (um computador por vez) - sim, eu utilizo o dropbox, mas não para trabalhar direto nele ;-)
     python sincronizar.py --clonar --aplicar       # também clona o que só existe no GitHub
     python sincronizar.py --enviar --aplicar       # envia os commits da pasta local
 """
