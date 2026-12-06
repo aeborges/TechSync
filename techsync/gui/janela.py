@@ -10,8 +10,8 @@ import tkinter as tk
 import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
-from .. import __autor__, __version__, github, servico
-from . import configuracao, envio, estilo
+from .. import __autor__, __version__, github, nucleo, servico
+from . import commit, configuracao, envio, estilo
 
 COR_DA_SITUACAO = {"problema": "erro", "atrasado": "alerta", "a_enviar": "info", "nao_clonado": "info",
                    "alteracoes": "alerta", "sem_github": "mudo", "em_dia": "sucesso"}
@@ -35,9 +35,10 @@ class Janela:
         self.busca = tk.StringVar(raiz)
         self.fila = queue.Queue()
         self._por_linha = {}
+        self.rascunhos = {}  # mensagens de commit ainda não usadas, por pasta
         raiz.title("TechSync")
         raiz.geometry("1040x660")
-        raiz.minsize(860, 520)
+        raiz.minsize(940, 540)
         self.quadro = None
         self._desenhar()
         self.busca.trace_add("write", lambda *_: self._preencher())
@@ -112,13 +113,14 @@ class Janela:
         self.botoes = {}
         for nome, texto, comando, estiloso in (("verificar", "Verificar  (F5)", self.verificar, "Accent.TButton"),
                                                ("atualizar", "Atualizar", self.atualizar, "TButton"),
+                                               ("commit", "Commit…", self.commitar, "TButton"),
                                                ("enviar", "Enviar…", self.enviar, "TButton"),
                                                ("clonar", "Clonar", self.clonar, "TButton"),
                                                ("relatorio", "Salvar relatório…", self.salvar_relatorio, "TButton")):
             botao = ttk.Button(barra, text=texto, command=comando, style=estiloso)
             botao.pack(side="left", padx=(0, 8))
             self.botoes[nome] = botao
-        ttk.Entry(barra, textvariable=self.busca, width=24).pack(side="right")
+        ttk.Entry(barra, textvariable=self.busca, width=18).pack(side="right")
         ttk.Label(barra, text="Filtrar", style="Mudo.TLabel").pack(side="right", padx=6)
 
     def _lista(self, corpo):
@@ -242,6 +244,7 @@ class Janela:
         ligar(self.botoes["verificar"], True)
         for nome, situacao in ACOES.items():
             ligar(self.botoes[nome], self.alvos(situacao))
+        ligar(self.botoes["commit"], self.com_alteracoes())
         ligar(self.botoes["relatorio"], self.resultado.itens)
         ligar(self.botao_config, True)
         um = self.selecionados()
@@ -346,6 +349,48 @@ class Janela:
             self.executar("Enviando…", lambda p: servico.enviar(cfg, confirmados, p),
                           lambda feitos: self._relatar("Enviados", feitos))
 
+    def com_alteracoes(self):
+        return [i for i in self.selecionados() or self.resultado.itens if servico.tem_alteracoes(i)]
+
+    def commitar(self):
+        alvos = self.com_alteracoes()
+        if not alvos or self.ocupada:
+            return
+        if len(alvos) > 1:
+            messagebox.showinfo("Commit", "Selecione um único projeto na lista.\n\n" + commit.AVISO,
+                                parent=self.raiz)
+            return
+        alvo = alvos[0]
+        self.executar("Lendo as alterações…", lambda _p: servico.preparar_commit(alvo),
+                      lambda rascunho: self._tela_de_commit(alvo, rascunho))
+
+    def _tela_de_commit(self, alvo, rascunho):
+        if rascunho.motivo:
+            messagebox.showwarning("Commit", f"{alvo.nome}: {rascunho.motivo}", parent=self.raiz)
+            return
+        cfg, pasta = self.cfg, rascunho.estado.caminho
+        agora = servico.Item(alvo.nome, alvo.situacao, alvo.detalhe, estado=rascunho.estado)
+        tela = commit.TelaDeCommit(
+            self.raiz, agora, rascunho.alteracoes, rascunho.autor, self.cores,
+            cfg["bloquear_envio_de_executaveis"], lambda a: nucleo.diferenca(pasta, a),
+            self.rascunhos.get(pasta, ""))
+        self._modal(tela)
+        self.rascunhos[pasta] = tela.rascunho
+        if not tela.confirmado:
+            return
+        escolhidos, mensagem = tela.confirmado
+
+        def pronto(feito):
+            if not feito.ok:
+                messagebox.showwarning("Commit", f"O commit não foi feito.\n\n{feito.mensagem}", parent=self.raiz)
+                self.verificar()
+                return
+            self.rascunhos.pop(pasta, None)
+            proximo = " Use Enviar… para mandar ao GitHub." if agora.estado.remoto else ""
+            self.verificar(depois_disso=f"Commit {feito.mensagem} feito em {feito.nome}.{proximo}")
+
+        self.executar("Fazendo o commit…", lambda _p: servico.commitar(cfg, agora, escolhidos, mensagem), pronto)
+
     def salvar_relatorio(self):
         destino = filedialog.asksaveasfilename(
             parent=self.raiz, defaultextension=".md", filetypes=[("Markdown", "*.md")],
@@ -400,6 +445,6 @@ class Janela:
         messagebox.showinfo(
             "Sobre o TechSync",
             f"TechSync {__version__} — licença Apache 2.0\nCriado por {__autor__}\n\nMantém os projetos do GitHub em dia com este computador.\n\n"
-            "Baixa somente por avanço rápido, envia somente commits já feitos e nunca força, "
-            "faz merge ou apaga arquivos.\nNão pede nem guarda senhas.\n\n"
+            "Baixa somente por avanço rápido, commita só o que você marcar, envia só com a sua confirmação "
+            "e nunca força, faz merge ou apaga arquivos.\nNão pede nem guarda senhas.\n\n"
             f"Configuração: {self.arquivo}", parent=self.raiz)

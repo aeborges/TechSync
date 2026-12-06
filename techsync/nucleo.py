@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Leitura do estado dos repositórios e o único tipo de escrita: avanço rápido."""
+"""Leitura do estado dos repositórios e as escritas permitidas: avanço rápido, commit escolhido e push."""
+import hashlib
 import os
 import subprocess
 from dataclasses import dataclass, field
@@ -15,7 +16,7 @@ def confiar_em_outros_donos(sim):
     _confiar = bool(sim)
 
 
-def git(pasta, *args, tempo=180):
+def git(pasta, *args, tempo=180, entrada=None):
     """Devolve (código, saída). Nunca pede senha nem trava esperando teclado."""
     ambiente = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     ambiente.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
@@ -25,7 +26,8 @@ def git(pasta, *args, tempo=180):
     comando += ["-C", pasta, *args]
     try:
         p = subprocess.run(comando, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=tempo, env=ambiente, stdin=subprocess.DEVNULL, creationflags=SEM_JANELA)
+                           timeout=tempo, env=ambiente, creationflags=SEM_JANELA,
+                           **({"stdin": subprocess.DEVNULL} if entrada is None else {"input": entrada}))
     except FileNotFoundError:
         return 127, "o Git não está instalado (ou não está no PATH)"
     except subprocess.TimeoutExpired:
@@ -283,3 +285,173 @@ def enviar(e, confirmado="", bloquear_executaveis=True):
     codigo, saida = git(agora.caminho, "push", "--quiet", "--no-follow-tags", "origin",
                         f"{previa.cabeca}:refs/heads/{ramo}", tempo=900)
     return codigo == 0, "" if codigo == 0 else saida[:400]
+
+
+# ---- commit ------------------------------------------------------------------
+# Só entra o que a pessoa escolheu: nunca `add -A`, e o que já estava preparado e não foi escolhido continua lá.
+TIPOS_DE_CONFLITO = ("DD", "AU", "UD", "UA", "DU", "AA", "UU")
+OPERACOES = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply")
+LIMITE_DA_DIFERENCA = 200_000
+
+
+@dataclass
+class Alteracao:
+    caminho: str
+    tipo: str  # modificado, novo, apagado, renomeado ou conflito
+    antigo: str = ""
+    impressao: str = ""  # conteúdo na hora em que a pessoa viu a lista
+    bloqueio: str = ""
+
+    @property
+    def executavel(self):
+        return self.tipo != "apagado" and self.caminho.lower().endswith(EXECUTAVEIS)
+
+    @property
+    def suspeito(self):
+        return self.tipo != "apagado" and _parece_segredo(self.caminho)
+
+    @property
+    def marcado(self):
+        """Marcação inicial: arquivo novo, executável ou com cara de segredo só entra se a pessoa pedir."""
+        return not (self.bloqueio or self.tipo in ("novo", "conflito") or self.executavel or self.suspeito)
+
+
+def _impressao(caminho):
+    if os.path.islink(caminho):
+        return "atalho:" + os.readlink(caminho)
+    if not os.path.isfile(caminho):
+        return ""
+    soma = hashlib.sha256()
+    try:
+        with open(caminho, "rb") as f:
+            for parte in iter(lambda: f.read(1 << 20), b""):
+                soma.update(parte)
+    except OSError:
+        return "ilegível"
+    return soma.hexdigest()
+
+
+def alteracoes(pasta):
+    codigo, saida = git(pasta, "status", "--porcelain", "-z", "--untracked-files=all")
+    if codigo:
+        return []
+    lista, itens = [], iter(saida.split("\0"))
+    for item in itens:
+        if not item:
+            continue
+        marca, nome, antigo = item[:2], item[3:], ""
+        if "R" in marca or "C" in marca:
+            antigo = next(itens, "")
+        if marca in TIPOS_DE_CONFLITO:
+            tipo = "conflito"
+        elif marca == "??" or marca[0] == "A" or "C" in marca:
+            tipo, antigo = "novo", ""
+        elif "R" in marca:
+            tipo = "renomeado"
+        elif "D" in marca:
+            tipo = "apagado"
+        else:
+            tipo = "modificado"
+        a = Alteracao(nome, tipo, antigo, _impressao(os.path.join(pasta, nome)))
+        if nome.endswith("/"):
+            a.bloqueio = "é outro repositório dentro deste"
+        lista.append(a)
+    return sorted(lista, key=lambda a: (a.tipo == "novo", a.caminho.lower()))
+
+
+def diferenca(pasta, a):
+    """O que mudou no arquivo, em texto."""
+    if a.bloqueio:
+        return a.bloqueio
+    caminho = os.path.join(pasta, a.caminho)
+    if a.tipo != "novo":
+        nomes = [n for n in (a.antigo, a.caminho) if n]
+        codigo, saida = git(pasta, "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "-M",
+                            "HEAD", "--", *nomes)
+        if not codigo:
+            return saida[:LIMITE_DA_DIFERENCA] or "(sem diferença de conteúdo)"
+    if os.path.islink(caminho):
+        return "atalho para " + os.readlink(caminho)
+    try:
+        with open(caminho, "rb") as f:
+            dados = f.read(LIMITE_DA_DIFERENCA + 1)
+    except OSError as erro:
+        return f"não foi possível ler: {erro}"
+    if b"\0" in dados:
+        return f"arquivo binário ({os.path.getsize(caminho):,} bytes)".replace(",", ".")
+    linhas = dados[:LIMITE_DA_DIFERENCA].decode("utf-8", errors="replace").splitlines()
+    if len(dados) > LIMITE_DA_DIFERENCA:
+        linhas.append("… (arquivo grande: mostrado só o começo)")
+    return "\n".join(["arquivo novo"] + ["+" + linha for linha in linhas])
+
+
+def autor(pasta):
+    """(nome, e-mail) que ficarão gravados no commit, conforme a configuração do Git."""
+    return tuple("" if codigo else valor.strip()
+                 for codigo, valor in (git(pasta, "config", "user." + campo) for campo in ("name", "email")))
+
+
+def motivo_para_nao_commitar(e):
+    """Texto vazio significa que o commit é permitido."""
+    if e.erro:
+        return "erro do Git: " + e.erro
+    if e.conflitos:
+        return "há cópia em conflito do Dropbox dentro do .git"
+    if e.travas:
+        return "há trava do Git (outra operação em andamento?)"
+    codigo, dir_git = git(e.caminho, "rev-parse", "--absolute-git-dir")
+    if codigo:
+        return "erro do Git: " + dir_git[:200]
+    if any(os.path.exists(os.path.join(dir_git, nome)) for nome in OPERACOES):
+        return "há merge, rebase ou cherry-pick em andamento: termine na sua ferramenta de desenvolvimento"
+    if not e.ramo:
+        return "o projeto não está em um ramo (HEAD solto)"
+    if not (e.modificados or e.novos):
+        return "não há alterações para commitar"
+    if any(a.tipo == "conflito" for a in alteracoes(e.caminho)):
+        return "há conflitos não resolvidos"
+    return ""
+
+
+def commitar(pasta, escolhidos, mensagem, bloquear_executaveis=True):
+    """Commit somente dos `escolhidos` (como vieram de `alteracoes`). Devolve (ok, hash ou motivo)."""
+    motivo = motivo_para_nao_commitar(inspecionar(pasta, buscar=False))
+    if motivo:
+        return False, motivo
+    if not escolhidos:
+        return False, "nenhum arquivo foi escolhido"
+    if not mensagem.strip():
+        return False, "escreva a mensagem do commit"
+    if not all(autor(pasta)):
+        return False, ("o Git não sabe quem é você: configure com `git config --global user.name \"Seu Nome\"` "
+                       "e `git config --global user.email voce@exemplo.com`")
+    agora = {a.caminho: a for a in alteracoes(pasta)}
+    mudaram = [a.caminho for a in escolhidos
+               if a.caminho not in agora or (agora[a.caminho].tipo, agora[a.caminho].impressao) != (a.tipo, a.impressao)]
+    if mudaram:
+        return False, "mudou depois que a lista foi aberta; confira de novo: " + ", ".join(mudaram[:5])
+    bloqueados = [a.caminho for a in escolhidos if a.bloqueio]
+    if bloqueados:
+        return False, "não pode entrar no commit: " + ", ".join(bloqueados[:5])
+    executaveis = [a.caminho for a in escolhidos if a.executavel]
+    if bloquear_executaveis and executaveis:
+        return False, "há executáveis ou instaladores escolhidos: " + ", ".join(executaveis[:5])
+
+    # a lista de arquivos vai pela entrada padrão: não há limite de tamanho nem nome interpretado como padrão
+    def com_lista(nomes, *args):
+        return git(pasta, "--literal-pathspecs", *args, "--pathspec-from-file=-", "--pathspec-file-nul",
+                   entrada="\0".join(nomes), tempo=900)
+
+    nao_versionados = set(git(pasta, "ls-files", "-z", "--others", "--exclude-standard")[1].split("\0"))
+    acrescentar = [a.caminho for a in escolhidos if a.caminho in nao_versionados]
+    if acrescentar:
+        codigo, saida = com_lista(acrescentar, "add")
+        if codigo:
+            return False, saida[:400]
+    nomes = [n for a in escolhidos for n in (a.antigo, a.caminho) if n]
+    codigo, saida = com_lista(nomes, "commit", "--quiet", "--only", "-m", mensagem.strip())
+    if codigo:
+        if acrescentar:
+            com_lista(acrescentar, "reset", "--quiet")  # devolve ao estado de antes, sem tocar nos arquivos
+        return False, saida[:600] or "o Git recusou o commit"
+    return True, git(pasta, "log", "-1", "--format=%h")[1]

@@ -34,20 +34,36 @@ Os quadros no alto contam os projetos por situação; clique em um para filtrar.
 |---|---|
 | **Verificar** (F5) | consulta o GitHub (`git fetch`) e lê as pastas |
 | **Atualizar** | baixa as novidades, somente por avanço rápido |
+| **Commit…** | em um projeto por vez, faz o commit só dos arquivos que você marcar |
 | **Enviar…** | mostra commits e arquivos e, depois da sua confirmação, faz o push |
 | **Clonar** | baixa os repositórios que ainda não estão no computador |
 | **Salvar relatório…** | grava um resumo em Markdown |
 
 Com projetos selecionados na lista, os botões agem só neles; sem seleção, em todos os que se aplicam.
+O **Commit…** é a exceção: exige um único projeto.
+
+## Commit
+
+**Os commits são feitos um por vez:** um projeto, um assunto, uma mensagem. De preferência, faça o commit no
+VS Code (`Ctrl+Shift+G`) ou na ferramenta em que você está desenvolvendo, onde dá para testar e rever o código
+antes. Use a tela do TechSync para ajustes simples.
+
+1. Selecione o projeto e clique em **Commit…**
+2. Marque os arquivos do assunto; arquivos novos vêm desmarcados.
+3. Clique em cada arquivo para ver o que mudou.
+4. Escreva a mensagem, confira o autor e confirme. O commit fica só no computador até você usar **Enviar…**
 
 ## O que o TechSync garante
 
-- Nunca faz commit, merge, rebase, reset, push forçado nem apaga arquivo.
+- Nunca faz commit sem você escolher os arquivos e confirmar. Nunca faz merge, rebase, push forçado, não
+  reescreve o histórico, não descarta alterações e não apaga arquivo.
+- Não faz commit durante conflito, merge ou rebase, nem se um arquivo mudar depois que você viu a lista.
+  Os ganchos (hooks) que o projeto já tiver configurados no Git são respeitados.
 - Não atualiza projeto com alterações sem commit, histórico divergente, trava do Git ou cópia em conflito do
   Dropbox dentro do `.git`.
 - Só envia depois de mostrar o que vai e receber a sua confirmação. Se o projeto mudar nesse intervalo, o envio
   é recusado.
-- Recusa commits com executáveis ou instaladores (pode ser desligado nas configurações) e pede uma conferência
+- Recusa fazer ou enviar commits com executáveis ou instaladores (pode ser desligado nas configurações) e pede uma conferência
   extra para arquivos com cara de senha ou chave (`.env`, `.pem`, `.kdbx`…). Essa checagem olha só o **nome**
   dos arquivos: não substitui a sua revisão.
 - Não pede, não lê e não guarda senha nem token. O acesso é o do Git e do GitHub CLI do seu computador.
@@ -69,7 +85,7 @@ Modelo: [config.exemplo.json](config.exemplo.json). A variável `TECHSYNC_CONFIG
 | `pasta_dropbox`, `pasta_pendentes` | opcionais, usadas no relatório para comparar cópias |
 | `pastas_agrupadoras` | pastas que só reúnem projetos (para o relatório) |
 | `ignorar_pastas`, `ignorar_repositorios` | o que não olhar |
-| `bloquear_envio_de_executaveis` | recusar `.exe`, `.msi`, `.apk`, `.deb` etc. |
+| `bloquear_envio_de_executaveis` | recusar, no commit e no envio, `.exe`, `.msi`, `.apk`, `.deb` etc. |
 | `confiar_em_pastas_de_outro_usuario` | liga o `safe.directory=*` do Git; só para pastas que são suas |
 | `tema` | `sistema`, `claro` ou `escuro` |
 

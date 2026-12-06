@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """A janela abre, mostra o resultado e a tela de configuração grava o .json."""
+import gc
 import os
 import shutil
 import sys
@@ -38,7 +39,13 @@ class ComJanela(unittest.TestCase):
         except tk.TclError as erro:
             self.skipTest(f"sem tela: {erro}")
         self.raiz.withdraw()
+        self.addCleanup(self._soltar)
         self.addCleanup(self.raiz.destroy)
+
+    def _soltar(self):
+        """Recolhe aqui, na thread principal: se uma thread de outro teste recolher objetos do Tk, o Tcl aborta."""
+        self.app = self.raiz = None
+        gc.collect()
 
     def esperar(self, condicao, limite=30):
         fim = time.time() + limite

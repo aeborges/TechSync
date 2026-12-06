@@ -127,6 +127,38 @@ def atualizar(itens, progresso=None):
     return feitos
 
 
+@dataclass
+class Rascunho:
+    """O que a tela de commit precisa mostrar, ou o motivo para não abri-la."""
+    estado: nucleo.Estado = None
+    alteracoes: list = field(default_factory=list)
+    autor: tuple = ("", "")
+    motivo: str = ""
+
+
+def tem_alteracoes(item):
+    return bool(item.estado and (item.estado.modificados or item.estado.novos))
+
+
+def preparar_commit(item):
+    agora = nucleo.inspecionar(item.estado.caminho, buscar=False)
+    agora.atras = item.estado.atras  # o que a última verificação viu no GitHub
+    motivo = nucleo.motivo_para_nao_commitar(agora)
+    if motivo:
+        return Rascunho(agora, motivo=motivo)
+    autor = nucleo.autor(agora.caminho)
+    if not all(autor):
+        return Rascunho(agora, motivo="o Git não sabe quem é você: configure com\n"
+                        "git config --global user.name \"Seu Nome\"\n"
+                        "git config --global user.email voce@exemplo.com")
+    return Rascunho(agora, nucleo.alteracoes(agora.caminho), autor)
+
+
+def commitar(cfg, item, escolhidos, mensagem):
+    return Feito(item.nome, *nucleo.commitar(item.estado.caminho, escolhidos, mensagem,
+                                             cfg["bloquear_envio_de_executaveis"]))
+
+
 def previas(itens):
     """(item, prévia) de cada projeto que tem o que enviar."""
     return [(i, nucleo.previa_de_envio(i.estado)) for i in itens

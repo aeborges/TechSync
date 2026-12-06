@@ -105,7 +105,7 @@ class TelaConfiguracao(tk.Toplevel):
             self._linha(q, rotulo, ttk.Entry(q, textvariable=self.campos[nome], width=52))
 
         q = self._quadro(avancado, "Segurança")
-        self._marca(q, "Recusar envio de commits com executáveis ou instaladores", "bloquear_envio_de_executaveis")
+        self._marca(q, "Recusar commit e envio com executáveis ou instaladores", "bloquear_envio_de_executaveis")
         self._marca(q, "Confiar em pastas criadas por outro usuário do Windows", "confiar_em_pastas_de_outro_usuario")
         self._nota(q, "Ligue a segunda opção só se o Git reclamar de “dubious ownership” em pastas que são suas.")
 
