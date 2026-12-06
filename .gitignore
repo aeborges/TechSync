@@ -6,7 +6,7 @@ __pycache__/
 relatorios/
 # anotações pessoais de instalação: ficam só neste computador
 /docs/CLONAR_NO_NOTEBOOK.md
-# executáveis e instaladores não vão para o Git
+# executáveis e instaladores não vão para o Git, você precisa executar o gerar_exe.bat na linha de comando para criá-lo.
 build/
 dist/
 *.exe
