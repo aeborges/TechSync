@@ -11,7 +11,7 @@ import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
 from .. import __autor__, __version__, github, nucleo, servico
-from . import commit, configuracao, envio, estilo
+from . import ajuda, commit, configuracao, envio, estilo
 
 COR_DA_SITUACAO = {"problema": "erro", "atrasado": "alerta", "a_enviar": "info", "nao_clonado": "info",
                    "alteracoes": "alerta", "sem_github": "mudo", "em_dia": "sucesso"}
@@ -36,6 +36,7 @@ class Janela:
         self.fila = queue.Queue()
         self._por_linha = {}
         self.rascunhos = {}  # mensagens de commit ainda não usadas, por pasta
+        self.tela_de_ajuda = None
         raiz.title("TechSync")
         raiz.geometry("1040x660")
         raiz.minsize(940, 540)
@@ -43,6 +44,7 @@ class Janela:
         self._desenhar()
         self.busca.trace_add("write", lambda *_: self._preencher())
         raiz.bind("<F5>", lambda _e: self.verificar())
+        raiz.bind("<F1>", lambda _e: self.ajuda())
 
     # ---- desenho -----------------------------------------------------------
     def _desenhar(self):
@@ -83,7 +85,15 @@ class Janela:
                      padx=0, bd=0).pack(side="left")
         self.subtitulo = ttk.Label(nomes, text="", style="CardMudo.TLabel")
         self.subtitulo.pack(anchor="w")
-        ttk.Button(dentro, text="Sobre", command=self.sobre).pack(side="right")
+        botao = ttk.Button(dentro, text="Ajuda  ▾")
+        botao.configure(command=lambda: self._abrir_menu(botao))
+        botao.pack(side="right")
+        self.menu_ajuda = tk.Menu(botao, tearoff=False, bg=c["cartao"], fg=c["texto"],
+                                  activebackground=c["destaque"], activeforeground=c["sobre_destaque"])
+        for t in ajuda.TOPICOS:
+            self.menu_ajuda.add_command(label=t.titulo, command=lambda chave=t.chave: self.ajuda(chave))
+        self.menu_ajuda.add_separator()
+        self.menu_ajuda.add_command(label="Sobre o TechSync", command=self.sobre)
         self.botao_config = ttk.Button(dentro, text="Configurações", command=self.configurar)
         self.botao_config.pack(side="right", padx=8)
         tk.Frame(self.quadro, bg=c["borda"], height=1).pack(fill="x")
@@ -440,6 +450,22 @@ class Janela:
         itens = self.selecionados()
         if len(itens) == 1 and self._endereco(itens[0]):
             webbrowser.open(self._endereco(itens[0]))
+
+    def _abrir_menu(self, botao):
+        try:
+            self.menu_ajuda.tk_popup(botao.winfo_rootx(), botao.winfo_rooty() + botao.winfo_height())
+        finally:
+            self.menu_ajuda.grab_release()
+
+    def ajuda(self, chave=""):
+        if self.tela_de_ajuda is None or not self.tela_de_ajuda.winfo_exists():
+            self.tela_de_ajuda = ajuda.JanelaDeAjuda(self.raiz, self.cores, chave)
+            estilo.barra_de_titulo(self.tela_de_ajuda, self.cores)
+        else:
+            if chave:
+                self.tela_de_ajuda.mostrar(chave)
+            self.tela_de_ajuda.deiconify()
+            self.tela_de_ajuda.lift()
 
     def sobre(self):
         messagebox.showinfo(

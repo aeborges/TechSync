@@ -3,6 +3,10 @@
 Mantém os projetos do seu GitHub em dia com o seu computador: mostra o que está atrasado, o que falta enviar
 e o que ainda não foi clonado, e resolve com um clique, sem risco para o que você está editando.
 
+![Tela principal do TechSync](assets/ajuda/principal.png)
+
+*As imagens deste manual usam dados fictícios.*
+
 ## O que é preciso
 
 | Programa | Para quê |
@@ -26,6 +30,10 @@ O TechSync não usa nenhum pacote Python além do que já vem com o Python.
 
 Sem o GitHub CLI também funciona: informe o nome de usuário e aparecem os repositórios **públicos**.
 
+![Primeira configuração](assets/ajuda/configuracao.png)
+
+A mesma explicação, com as imagens, está no botão **Ajuda** do programa (F1).
+
 ## A tela
 
 Os quadros no alto contam os projetos por situação; clique em um para filtrar.
@@ -48,10 +56,16 @@ O **Commit…** é a exceção: exige um único projeto.
 VS Code (`Ctrl+Shift+G`) ou na ferramenta em que você está desenvolvendo, onde dá para testar e rever o código
 antes. Use a tela do TechSync para ajustes simples.
 
+![Tela de commit](assets/ajuda/commit.png)
+
 1. Selecione o projeto e clique em **Commit…**
 2. Marque os arquivos do assunto; arquivos novos vêm desmarcados.
 3. Clique em cada arquivo para ver o que mudou.
 4. Escreva a mensagem, confira o autor e confirme. O commit fica só no computador até você usar **Enviar…**
+
+## Envio
+
+![Confirmação do envio](assets/ajuda/envio.png)
 
 ## O que o TechSync garante
 
@@ -111,6 +125,7 @@ Quem usa SSH com chave protegida por senha precisa do agente SSH ativo: o TechSy
 
     python ci.py                 # todos os testes, com repositórios Git reais em pasta temporária
     py -3.9 tools/gerar_logo.py  # refaz o ícone (precisa do Pillow)
+    py -3.9 tools/gerar_ajuda.py # refaz as imagens da ajuda (Windows e Pillow)
 
 `gerar_exe.bat` cria `dist\TechSync.exe` (usa o PyInstaller). Executáveis não vão para o Git.
 
