@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """Tela de primeira abertura e de configurações: lê e grava o .json."""
 import copy
+import os
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from .. import config, github
-from . import estilo
+from . import ajuda, estilo
 
 TEXTOS = ("usuario", "protocolo", "pasta_projetos", "destino_clones", "pastas_agrupadoras",
           "pasta_dropbox", "pasta_pendentes", "ignorar_repositorios", "ignorar_pastas", "tema")
@@ -82,15 +83,22 @@ class TelaConfiguracao(tk.Toplevel):
         q = self._quadro(basico, "Conta do GitHub")
         self.botao_acesso = ttk.Button(q, text="Testar acesso", command=self.testar_acesso)
         self._linha(q, "Usuário", ttk.Entry(q, textvariable=self.campos["usuario"]), self.botao_acesso)
-        self.acesso = self._nota(q, "Em branco, usa a conta logada no GitHub CLI. Para ver os repositórios "
-                                    "privados, rode `gh auth login` uma vez. O TechSync não pede nem guarda senha.")
+        self.acesso = self._nota(q, "Em branco, usa a conta logada no GitHub CLI (rode `gh auth login` uma vez; "
+                                    "é o que mostra os repositórios privados). Se preferir, escreva o seu usuário. "
+                                    "Clique em Testar acesso: se o usuário estiver em branco, ele é preenchido. "
+                                    "O TechSync não pede nem guarda senha.")
         self._linha(q, "Clonar por", ttk.Combobox(q, textvariable=self.campos["protocolo"], state="readonly",
                                                   values=config.PROTOCOLOS, width=8))
         self._marca(q, "Mostrar também repositórios arquivados", "incluir_arquivados")
 
         q = self._quadro(basico, "Neste computador")
         self._pasta(q, "Pasta dos projetos", "pasta_projetos")
-        self._linha(q, "Subpasta para novos clones", ttk.Entry(q, textvariable=self.campos["destino_clones"]))
+        self._nota(q, "É a pasta que contém os seus projetos (ex.: C:\\PROG_IA). O TechSync procura os repositórios "
+                      "dentro dela e das pastas que agrupam projetos.")
+        self._linha(q, "Subpasta para novos clones", ttk.Entry(q, textvariable=self.campos["destino_clones"]),
+                    ttk.Button(q, text="Escolher…", command=self._escolher_subpasta))
+        self._nota(q, "Onde entram os projetos baixados do GitHub, dentro da pasta acima (ex.: TECHTERRA). "
+                      "Em branco, vão direto para a própria pasta dos projetos.")
         self._linha(q, "Tema", ttk.Combobox(q, textvariable=self.campos["tema"], state="readonly",
                                             values=config.TEMAS, width=10))
 
@@ -113,13 +121,34 @@ class TelaConfiguracao(tk.Toplevel):
         rodape.pack(fill="x", pady=(8, 0))
         ttk.Button(rodape, text="Salvar", style="Accent.TButton", command=self.salvar).pack(side="right")
         ttk.Button(rodape, text="Cancelar", command=self.destroy).pack(side="right", padx=8)
-        ttk.Label(rodape, text=self.arquivo, style="Mudo.TLabel", wraplength=380).pack(side="left")
+        ttk.Button(rodape, text="Ajuda", command=self.ajuda).pack(side="left", padx=(0, 10))
+        ttk.Label(rodape, text=self.arquivo, style="Mudo.TLabel", wraplength=340).pack(side="left")
 
     # ---- ações -------------------------------------------------------------
     def _escolher(self, nome):
         pasta = filedialog.askdirectory(parent=self, initialdir=self.campos[nome].get() or None)
         if pasta:
             self.campos[nome].set(pasta)
+
+    def _escolher_subpasta(self):
+        base = self.campos["pasta_projetos"].get().strip()
+        if not base or not os.path.isdir(base):
+            messagebox.showinfo("Configuração", "Escolha primeiro a pasta dos projetos.", parent=self)
+            return
+        atual = os.path.join(base, self.campos["destino_clones"].get().strip())
+        pasta = filedialog.askdirectory(parent=self, initialdir=atual if os.path.isdir(atual) else base,
+                                        title="Subpasta para novos clones (a própria pasta dos projetos vale)")
+        if not pasta:
+            return
+        rel = config.relativo_a(pasta, base)
+        if config._sai_da_pasta(rel):
+            messagebox.showerror("Configuração", "A subpasta precisa ficar dentro da pasta dos projetos.",
+                                 parent=self)
+            return
+        self.campos["destino_clones"].set(rel)
+
+    def ajuda(self):
+        ajuda.JanelaDeAjuda(self, self.cores, "configurar")
 
     def montar(self):
         """A configuração que está na tela (ainda sem validar)."""
@@ -154,11 +183,12 @@ class TelaConfiguracao(tk.Toplevel):
             return
         self.botao_acesso.state(["disabled"])
         self.acesso.configure(text="Consultando o GitHub…")
-        resposta = []
+        resposta, achado = [], []
 
         def consultar():
             try:
                 c = github.listar(cfg)
+                achado.append(c.usuario)
                 alcance = "inclui os privados" if c.modo == "login" else "somente os públicos"
                 resposta.append(f"{c.usuario}: {len(c.repos)} repositório(s), {alcance}. {c.aviso}")
             except Exception as erro:  # a mensagem vai para a tela
@@ -169,6 +199,8 @@ class TelaConfiguracao(tk.Toplevel):
                 self.after(150, conferir)
                 return
             self.acesso.configure(text=resposta[0])
+            if achado and achado[0] and not self.campos["usuario"].get().strip():
+                self.campos["usuario"].set(achado[0])
             self.botao_acesso.state(["!disabled"])
 
         threading.Thread(target=consultar, daemon=True).start()

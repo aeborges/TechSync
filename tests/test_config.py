@@ -77,6 +77,17 @@ class TestNormalizar(unittest.TestCase):
         for ruim in ("../fora", "a/../../b", "C:/x", "/x", r"\\servidor\x"):
             self.recusa("destino_clones", destino_clones=ruim)
 
+    def test_destino_com_caminho_completo_dentro_da_pasta_vira_subpasta(self):
+        base = os.path.abspath("projetos")
+        dentro = os.path.join(base, "TECHTERRA", "novos")
+        cfg = dict(config.padrao(), pasta_projetos=base, destino_clones=dentro)
+        self.assertEqual("TECHTERRA/novos", config.normalizar(cfg)["destino_clones"])
+        cfg["destino_clones"] = base
+        self.assertEqual("", config.normalizar(cfg)["destino_clones"])
+        cfg["destino_clones"] = os.path.abspath("outra")
+        with self.assertRaises(config.ErroConfig):
+            config.normalizar(cfg)
+
     def test_tipo_errado(self):
         self.recusa("ignorar_pastas", ignorar_pastas="dist")
         self.recusa("pasta_projetos", pasta_projetos=3)

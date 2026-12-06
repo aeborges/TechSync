@@ -54,6 +54,20 @@ def _sai_da_pasta(caminho):
     return caminho.startswith(("/", "\\")) or ":" in caminho or ".." in partes
 
 
+def relativo_a(destino, pasta):
+    """Aceita o caminho completo de uma pasta dentro de `pasta` e o devolve como subpasta ('' = a própria pasta)."""
+    if not destino or not pasta or not _sai_da_pasta(destino):
+        return destino
+    try:
+        base, alvo = os.path.abspath(pasta), os.path.abspath(destino)
+        if os.path.commonpath([os.path.normcase(base), os.path.normcase(alvo)]) != os.path.normcase(base):
+            return destino
+        rel = os.path.relpath(alvo, base)
+    except ValueError:  # outro disco
+        return destino
+    return "" if rel == "." else rel.replace("\\", "/")
+
+
 def _mesmo_tipo(valor, modelo):
     if isinstance(modelo, list):
         return isinstance(valor, list) and all(isinstance(v, str) for v in valor)
@@ -89,8 +103,10 @@ def normalizar(dados):
         erros.append("protocolo deve ser https ou ssh")
     if cfg["tema"] not in TEMAS:
         erros.append("tema deve ser sistema, claro ou escuro")
+    cfg["destino_clones"] = relativo_a(cfg["destino_clones"], cfg["pasta_projetos"])
     if _sai_da_pasta(cfg["destino_clones"]):
-        erros.append("destino_clones deve ser uma subpasta da pasta dos projetos")
+        erros.append(f"destino_clones (subpasta para novos clones: {cfg['destino_clones']}) precisa ficar dentro da pasta dos "
+                     "projetos: escolha uma pasta dentro dela, escreva só o nome (ex.: TECHTERRA) ou deixe em branco")
     if erros:
         raise ErroConfig("; ".join(erros))
     return cfg
