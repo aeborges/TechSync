@@ -4,6 +4,8 @@ __pycache__/
 # configuração e relatórios são de cada pessoa (podem citar nomes de clientes)
 /config.json
 relatorios/
+# anotações pessoais de instalação: ficam só neste computador
+/docs/CLONAR_NO_NOTEBOOK.md
 # executáveis e instaladores não vão para o Git
 build/
 dist/
